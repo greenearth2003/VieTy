@@ -32,15 +32,21 @@ jobs:
           name: package
       - name: Check the package
         run: sha256sum --check SHA256SUMS
-      # Both steps can be run again if the second one fails.
-      - name: Tag this commit
-        run: |
-          existing="$(gh api "repos/$GH_REPO/git/matching-refs/tags/$TAG" --jq ".[] | select(.ref == \"refs/tags/$TAG\") | .object.sha")"
-          [[ -n "$existing" ]] || gh api "repos/$GH_REPO/git/refs" -f ref="refs/tags/$TAG" -f sha="$GITHUB_SHA" --silent
       - name: Publish the release
         run: |
-          if gh release view "$TAG" >/dev/null 2>&1; then
-            gh release upload "$TAG" VieTy-arm64.zip SHA256SUMS --clobber
-          else
-            gh release create "$TAG" VieTy-arm64.zip SHA256SUMS --verify-tag --title "VieTy ${TAG#v}" --generate-notes
+          set -euo pipefail
+          release=$(gh api --paginate "repos/$GH_REPO/releases?per_page=100" \
+            --jq ".[] | select(.tag_name == \"$TAG\")")
+          if [[ -z "$release" ]]; then
+            gh release create "$TAG" --draft --target "$GITHUB_SHA" \
+              --title "VieTy ${TAG#v}" --generate-notes
+          elif [[ "$(jq -r '.draft' <<< "$release")" == false ]]; then
+            echo "$TAG is already published."
+            exit 0
+          elif [[ "$(jq -r '.target_commitish' <<< "$release")" != "$GITHUB_SHA" ]]; then
+            echo "::error::The draft for $TAG targets a different commit."
+            exit 1
           fi
+
+          gh release upload "$TAG" VieTy-arm64.zip SHA256SUMS --clobber
+          gh release edit "$TAG" --draft=false
