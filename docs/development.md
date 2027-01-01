@@ -27,8 +27,8 @@ Bản cũ được cất ở `~/Library/Application Support/VieTy/Previous`. Bi�
 ## Phát hành
 
 1. Trên `main`, tăng số trong file `VERSION`, ví dụ `0.1.0` thành `0.2.0`.
-2. Merge `main` vào `release`.
-3. GitHub Actions chạy test, build, rồi tạo tag `v0.2.0` và trang phát hành kèm file zip.
+2. Mở pull request từ `main` sang `release` trong cùng repo. Đợi hai job `checks` và `macos` thành công rồi chọn **Create a merge commit**.
+3. GitHub Actions build gói cài, kiểm tra checksum, đính kèm file ZIP và `SHA256SUMS` vào bản nháp, rồi mới phát hành. GitHub khóa tag và tệp đính kèm sau khi phát hành.
 
 Nếu quên tăng `VERSION`, lượt kiểm tra sẽ báo lỗi và không tạo tag.
 
