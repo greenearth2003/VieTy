@@ -30,7 +30,7 @@ jobs:
         with:
           persist-credentials: false
       - name: Script syntax
-        run: for file in scripts/*.sh scripts/swiftw; do bash -n "$file"; done
+        run: for file in scripts/*.sh scripts/swiftw; do bash -n "$file"; done; sh -n install.sh
       - name: Source rules
         run: scripts/check-sources.sh
       - name: Version
@@ -64,6 +64,8 @@ jobs:
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: package
-          path: dist/*.zip*
+          path: |
+            dist/VieTy-arm64.zip
+            dist/SHA256SUMS
           if-no-files-found: error
           retention-days: 3

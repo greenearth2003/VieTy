@@ -31,7 +31,7 @@ jobs:
         with:
           name: package
       - name: Check the package
-        run: sha256sum --check ./*.sha256
+        run: sha256sum --check SHA256SUMS
       # Both steps can be run again if the second one fails.
       - name: Tag this commit
         run: |
@@ -40,7 +40,7 @@ jobs:
       - name: Publish the release
         run: |
           if gh release view "$TAG" >/dev/null 2>&1; then
-            gh release upload "$TAG" ./*.zip ./*.sha256 --clobber
+            gh release upload "$TAG" VieTy-arm64.zip SHA256SUMS --clobber
           else
-            gh release create "$TAG" ./*.zip ./*.sha256 --verify-tag --title "VieTy ${TAG#v}" --generate-notes
+            gh release create "$TAG" VieTy-arm64.zip SHA256SUMS --verify-tag --title "VieTy ${TAG#v}" --generate-notes
           fi

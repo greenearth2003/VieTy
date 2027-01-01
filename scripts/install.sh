@@ -37,15 +37,22 @@ trap - ERR
 # macOS starts the new copy at the next use.
 stop_viety
 
-if "$BIN" --status >/dev/null; then
-  echo "Đã cập nhật VieTy."
-else
-  "$BIN" --register || true
-  "$BIN" --enable || true
+if ! "$BIN" --status >/dev/null 2>&1; then
+  "$BIN" --register >/dev/null 2>&1 || true
+  "$BIN" --enable >/dev/null 2>&1 || true
 fi
-if "$BIN" --status; then
-  echo "Chọn VieTy ở biểu tượng bộ gõ trên thanh menu. Nên giữ lại một bộ gõ của Apple để dự phòng."
-else
-  echo "Mở Cài đặt hệ thống > Bàn phím > Nguồn nhập > Sửa > +, rồi thêm VieTy trong nhóm Tiếng Việt."
-  echo "Nếu không thấy VieTy ở đó, hãy đăng xuất, đăng nhập lại rồi thử lần nữa."
+version="$(plutil -extract CFBundleShortVersionString raw "$DEST/Contents/Info.plist")"
+if "$BIN" --status >/dev/null 2>&1; then
+  echo "Đã cài VieTy $version. Chọn VieTy ở biểu tượng bộ gõ trên thanh menu là gõ được."
+  exit 0
 fi
+cat <<TEXT
+Đã cài VieTy $version. Còn một bước cuối, chỉ cần làm một lần:
+
+  1. Trong trang Bàn phím (Keyboard) vừa mở, ở mục Nguồn nhập (Input Sources), bấm Sửa… (Edit…)
+  2. Bấm +, chọn Tiếng Việt (Vietnamese), chọn VieTy, rồi bấm Thêm (Add)
+  3. Chọn VieTy ở biểu tượng bộ gõ trên thanh menu
+
+Không thấy VieTy ở bước 2? Hãy đăng xuất, đăng nhập lại rồi thử lần nữa.
+TEXT
+open "x-apple.systempreferences:com.apple.Keyboard-Settings.extension" || true
