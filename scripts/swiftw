@@ -1,0 +1,47 @@
+#!/bin/bash
+# Runs SwiftPM with workarounds for Command Line Tools installs that still hold
+# files from an older release. Nothing outside this project is modified.
+#   1. Old *.private.swiftinterface files make every Package.swift fail to link.
+#   2. An old usr/include/swift/module.modulemap redefines module SwiftBridging,
+#      so Foundation fails to build.
+# Usage: scripts/swiftw build|test|run|package [SwiftPM arguments]
+set -euo pipefail
+ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+CMD="${1:?usage: swiftw build|test|run|package [args]}"; shift
+DEV="$(xcode-select -p)"
+ARGS=()
+
+if [[ "$DEV" == */CommandLineTools ]]; then
+  TC="$ROOT/.toolchain"; mkdir -p "$TC"
+  PM="$DEV/usr/lib/swift/pm"
+  if [[ -n "$(find "$PM/ManifestAPI" -name '*.private.swiftinterface' -print -quit)" ]]; then
+    STAMP="$(stat -f '%m' "$PM/ManifestAPI/libPackageDescription.dylib")"
+    if [[ "$(cat "$TC/pm.stamp" 2>/dev/null || true)" != "$STAMP" ]]; then
+      rm -rf "$TC/pm"; mkdir -p "$TC/pm"
+      cp -R "$PM/ManifestAPI" "$PM/PluginAPI" "$TC/pm/"
+      find "$TC/pm" -name '*.private.swiftinterface' -delete
+      echo "$STAMP" > "$TC/pm.stamp"
+    fi
+    export SWIFTPM_CUSTOM_LIBS_DIR="$TC/pm"
+  fi
+  INC="$DEV/usr/include/swift"
+  if [[ "$CMD" != package && -f "$INC/module.modulemap" && -f "$INC/bridging.modulemap" ]]; then
+    : > "$TC/empty.modulemap"
+    cat > "$TC/overlay.yaml" <<Y
+{"version":0,"case-sensitive":"false","roots":[{"name":"$INC","type":"directory","contents":[{"name":"module.modulemap","type":"file","external-contents":"$TC/empty.modulemap"}]}]}
+Y
+    ARGS+=(-Xswiftc -vfsoverlay -Xswiftc "$TC/overlay.yaml" -Xcc -ivfsoverlay -Xcc "$TC/overlay.yaml")
+  fi
+  if [[ "$CMD" == test ]]; then
+    F="$DEV/Library/Developer/Frameworks"
+    ARGS+=(--disable-xctest --enable-swift-testing -Xswiftc -F -Xswiftc "$F" -Xlinker -F -Xlinker "$F" -Xlinker -rpath -Xlinker "$F")
+  fi
+fi
+# Separate build folders let a build and a test run go at the same time.
+[[ "$CMD" == test ]] && SCRATCH="$ROOT/.build/test" || SCRATCH="$ROOT/.build/app"
+# Keep the Mac responsive: background priority runs on the efficiency cores and leaves the
+# performance cores to the user. Set SWIFTW_FULL_SPEED=1 only for short timing measurements.
+LOW=(taskpolicy -b)
+[[ -n "${SWIFTW_FULL_SPEED:-}" ]] && LOW=()
+[[ "$CMD" == build || "$CMD" == test ]] && ARGS+=(--jobs 4)
+exec ${LOW[@]+"${LOW[@]}"} swift "$CMD" --scratch-path "${SWIFTW_SCRATCH:-$SCRATCH}" ${ARGS[@]+"${ARGS[@]}"} "$@"

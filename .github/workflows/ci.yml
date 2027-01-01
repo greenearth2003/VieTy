@@ -1,0 +1,69 @@
+name: CI
+
+on:
+  pull_request:
+    branches: [main, release]
+  push:
+    branches: [main]
+    paths-ignore: [README.md]
+  workflow_call:
+    outputs:
+      version:
+        value: ${{ jobs.checks.outputs.version }}
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/release' }}
+
+jobs:
+  # Cheap checks on Linux first: macOS minutes cost about ten times as much.
+  checks:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Script syntax
+        run: for file in scripts/*.sh scripts/swiftw; do bash -n "$file"; done
+      - name: Source rules
+        run: scripts/check-sources.sh
+      - name: Version
+        id: version
+        env:
+          GH_TOKEN: ${{ github.token }}
+          # Going to the release branch needs a version that has no tag yet.
+          MUST_BE_NEW: ${{ github.base_ref == 'release' || github.ref == 'refs/heads/release' }}
+        run: scripts/check-version.sh >> "$GITHUB_OUTPUT"
+
+  # One macOS job, because every job is billed in whole minutes.
+  macos:
+    needs: checks
+    runs-on: macos-15 # Xcode 16.4, Swift 6.1
+    timeout-minutes: 30
+    env:
+      SWIFTW_FULL_SPEED: "1"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Test
+        run: scripts/test.sh
+      - name: Build and sign
+        run: scripts/build-app.sh
+      - name: Package
+        if: github.ref == 'refs/heads/release'
+        run: scripts/package.sh
+      - name: Keep the package for the release job
+        if: github.ref == 'refs/heads/release'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: package
+          path: dist/*.zip*
+          if-no-files-found: error
+          retention-days: 3
